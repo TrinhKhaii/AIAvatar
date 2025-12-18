@@ -1,4 +1,5 @@
 import os
+import json
 import torch
 import numpy as np
 import uuid
@@ -10,6 +11,7 @@ from insightface.app import FaceAnalysis
 import random
 from face_utils import *
 
+BACKUP_FILE = "backup_vectors.json"
 DB_PATH = "storage/harry_potter_db"
 MODEL_PATH = "models/checkpoint/majicmixRealistic_v7.safetensors"
 LORA_FACE_PATH  = "models/lora/asianGirlsFace_v1.safetensors"
@@ -17,11 +19,24 @@ LORA_HP_PATH  = "models/lora/HP Harry Potter Apparel_v1.0_Hp_v1.0.safetensors"
 QDRANT_HOST = "localhost" 
 QDRANT_PORT = 6333
 COLLECTION_NAME = "hp_faces_insightface_v1" 
+LOCAL_BACKUP_PATH = os.path.join(DB_PATH, "vector_backup.jsonl")
 
 VECTOR_SIZE = 215
 
 def ensure_dir(path):
     os.makedirs(path, exist_ok=True)
+
+
+def append_local_backup(point: PointStruct):
+    """Persist each vector+payload to a JSONL file so it can be restored if Qdrant is wiped."""
+    data = {
+        "id": point.id,
+        "vector": point.vector,
+        "payload": point.payload
+    }
+    with open(LOCAL_BACKUP_PATH, "a", encoding="utf-8") as f:
+        f.write(json.dumps(data))
+        f.write("\n")
 
 
 def init_pipeline():
@@ -33,7 +48,7 @@ def init_pipeline():
     )
     try:
         pipe.load_lora_weights(LORA_HP_PATH, adapter_name="style_hp")
-        pipe.set_adapters(["style_hp"], adapter_weights=[0.8])
+        pipe.set_adapters(["style_hp"], adapter_weights=[0.9])
     except Exception as e:
         print(f"LoRA style error: {e}")
 
@@ -65,38 +80,22 @@ def main_build_db():
 
     pipe = init_pipeline()
     
-    ethnicities = [
-        "british woman, caucasian, pale skin", 
-        "scottish woman, fair skin, freckles", 
-        "mixed race woman, olive skin", 
-        "french woman, elegant face",
-        "scandinavian woman, bright skin"
+    character_prompts = [
+        "british woman, pale skin, round face, chubby cheeks, ginger braided hair",
+        "scottish woman, freckles, sharp oval face, high cheekbones, blonde ponytail",
+        "mixed race woman, olive skin, square jaw, intense eyes, messy brown curly hair",
+        "french woman, heart shaped face, pointed chin, large eyes, straight black bob hair",
+        "scandinavian woman, bright skin, long face, narrow eyes, platinum blonde hair",
+    ]
+    
+
+    environments = [
+        "(hogwarts library:1.1), floating candles, ancient bookshelves, spell books, warm glow",
+        "(hogwarts great hall:1.1), floating candles, long tables, castle windows, misty light",
+        "(hogwarts stone corridor:1.1), gothic arches, torches, mist, enchanted atmosphere",
+        "(hogwarts classroom:1.1), potion bottles, spell books, chalkboard, dim candles"
     ]
 
-    face_features = [
-        "(round face:1.3), chubby cheeks, button nose",
-        "(sharp oval face:1.3), high cheekbones, defined jawline",
-        "(square face:1.2), strong jaw, intense eyes",
-        "(heart shaped face:1.2), pointed chin, large eyes",
-        "long face, narrow eyes, thin lips",
-        "freckled face, sun-kissed skin, cute nose" 
-    ]
-
-    lightings = [
-        "cinematic lighting, dramatic shadows, (volumetric lighting:1.2)", 
-        "soft natural window light, morning sun", 
-        "dark moody lighting, candlelight, magic glow, dim background",
-        "studio lighting, rim light, backlighting",
-        "foggy atmosphere, mysterious lighting, cool color tone"
-    ]
-
-    hairstyles = [
-        "short bob hair, black hair",
-        "long wavy brown hair, messy texture",
-        "braided hair, twin braids, red hair",
-        "ponytail, blonde hair, bangs",
-        "straight long hair, platinum blonde"
-    ]
 
     camera_angles = [
         "looking at viewer, front view, depth of field", 
@@ -106,40 +105,53 @@ def main_build_db():
         "close up portrait, focus on eyes"
     ]
 
-    lora_triggers = "hogwarts school uniform, wizard robe, open black robe, white shirt, gryffindor tie, striped necktie, cosplay"
+    hogwarts_houses = [
+        {
+            "name": "Gryffindor",
+            "trigger": "hogwarts school uniform, (red and gold striped necktie:1.2), house emblem badge, robe, white shirt, grey skirt, wide sleeves"
+        },
+        {
+            "name": "Slytherin",
+            "trigger": "hogwarts school uniform, (green and silver striped necktie:1.2), house emblem badge, robe, white shirt, grey skirt, wide sleeves"
+        },
+        {
+            "name": "Ravenclaw",
+            "trigger": "hogwarts school uniform, (blue and bronze striped necktie:1.2), house emblem badge, robe, white shirt, grey skirt, wide sleeves"
+        },
+        {
+            "name": "Hufflepuff",
+            "trigger": "hogwarts school uniform, (yellow and black striped necktie:1.2), house emblem badge, robe, white shirt, grey skirt, wide sleeves"
+        }
+    ]
 
-    total_images = 10
+    negative = (
+        "(worst quality, low quality:1.4), (zombie, sketch, interlocked fingers, comic), "
+        "bad anatomy, deformed, disfigured, extra limbs, missing limbs, "
+        "floating limbs, disconnected limbs, mutation, mutated, ugly, disgusting, "
+        "blurry, watermark, text, logo, artist name, signature, "
+        "modern clothes, jeans, t-shirt, crop top, cleavage, sexy, nsfw, (2girls:1.3), (multiple people:1.3)" 
+    )
+
+
+    total_images = 1000
     
     for i in range(total_images):
-        ethnicity = random.choice(ethnicities)
-        face = random.choice(face_features)
-        hair = random.choice(hairstyles)
+        house = random.choice(hogwarts_houses)
+        char_desc = random.choice(character_prompts)
         angle = random.choice(camera_angles)
-        light = random.choice(lightings)
 
-        
-        
-        quality_tags = "(masterpiece, top quality, best quality, official art, beautiful and aesthetic:1.2), photoreal, realistic"
-        
-        subject_base = "1girl, solo, young woman, upper body, detailed face, detailed skin texture"
-        
-        environment = "(hogwarts library background:1.1), ancient bookshelves, magic books, depth of field, bokeh"
+        quality = "best quality, masterpiece, photorealistic, 8k, raw photo, detailed skin, (film grain:1.1)"
+        hp_triggers = "(hp harry potter apparel:1.2), (hogwarts student:1.2), (wizard robe:1.1), house crest badge, wand in hand"
+        subject = "1girl, solo, (solo:1.5), (single person:1.2), (upper body:1.2), looking at viewer, mild smile, holding magic wand"
+        environment = random.choice(environments)
 
-        final_prompt = f"{quality_tags}, {lora_triggers}, {subject_base}, {ethnicity}, {face}, {hair}, {angle}, {environment}, {light}"
+        final_prompt = (
+            f"{quality}, {hp_triggers}, {house['trigger']}, "
+            f"{subject}, {char_desc}, {angle}, {environment}, depth of field, bokeh, soft lighting"
+        )
 
-
-        negative = (
-        "(worst quality, low quality:2), monochrome, zombie, overexposure, watermark, text, "
-        "bad anatomy, bad hand, extra hands, ((extra fingers)), too many fingers, fused fingers, "
-        "((bad fingers)), bad arm, distorted arm, ((extra arms)), fused arms, extra legs, missing leg, "
-        "disembodied leg, extra nipples, detached arm, liquid hand, inverted hand, disembodied limb, "
-        "small breasts, loli, oversized head, extra body, completely nude, extra navel, EasyNegative, "
-        "(hair between eyes), sketch, duplicate, ugly, huge eyes, text, logo, worst face, (blurry:2), "
-        "horror, geometry, bad_prompt, (bad hands), (missing fingers), multiple limbs, bad anatomy, "
-        "(interlocked fingers:1.2), Ugly Fingers, (extra digit and hands and fingers and legs and arms:1.4), "
-        "(deformed fingers:1.2), (long fingers:1.2), bad-artist, bad hand, extra legs, (ng_deepnegative_v1_75t), "
-        "(badhandv4:1.2), (By bad artist -neg), (bad-picture-chill-75v), exposed breasts, exposed nipples"
-    )
+  
+        
 
         seed = np.random.randint(0, 2**32)
         generator = torch.Generator("cuda").manual_seed(seed)
@@ -148,8 +160,8 @@ def main_build_db():
             prompt=final_prompt, 
             negative_prompt=negative, 
             width=768, height=1024, 
-            num_inference_steps=35, 
-            guidance_scale=8.0,
+            num_inference_steps=30, 
+            guidance_scale=7.0,
             generator=generator
         ).images[0]
         filename = f"{uuid.uuid4()}.png"
@@ -160,21 +172,18 @@ def main_build_db():
         
         if face_data is not None:
             vector = face_data["search_vector"]
-            client.upsert(
-                collection_name=COLLECTION_NAME,
-                points=[
-                    PointStruct(
-                        id=str(uuid.uuid4()),
-                        vector=vector.tolist(),
-                        payload={
-                            "path": save_path,
-                            "seed": int(seed),
-                            "bbox": face_data["bbox"].tolist(),
-                            "kps": face_data["kps"].tolist()
-                        }
-                    )
-                ]
+            point = PointStruct(
+                id=str(uuid.uuid4()),
+                vector=vector.tolist(),
+                payload={
+                    "path": save_path,
+                    "seed": int(seed),
+                    "bbox": face_data["bbox"].tolist(),
+                    "kps": face_data["kps"].tolist()
+                }
             )
+            client.upsert(collection_name=COLLECTION_NAME, points=[point])
+            append_local_backup(point)
         else:
             try:
                 os.remove(save_path)

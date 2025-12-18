@@ -10,7 +10,7 @@ class FaceUtils:
         if FaceUtils._instance is None:
             FaceUtils._instance = FaceAnalysis(
                 name="buffalo_l",
-                providers=['CUDAExecutionProvider', 'CPUExecutionProvider'],
+                providers=['CPUExecutionProvider'],
                 allowed_modules=['detection', 'landmark_2d_106', 'landmark_3d_68']
             )
             FaceUtils._instance.prepare(ctx_id=0, det_size=(640, 640))

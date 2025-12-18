@@ -59,17 +59,20 @@ def find_best_match(user_image: str) -> tuple[str | None, float]:
         return None, 0.0
 
     top = result.points[0]
+    
     best_path = top.payload.get("path") if top.payload else None
     return best_path, float(top.score)
 
 
 if __name__ == "__main__":
-    user_img = "input/eimi.jpeg"
+    user_img = "input/s28.jpeg"
 
     best_match_path, score = find_best_match(user_img)
+    
     if best_match_path:
         output_file = "output/result_final_roop.jpg"
         run_roop_swap(user_img, best_match_path, output_file)
+        print(best_match_path)
         print("Done")
     else:
         print("False")
