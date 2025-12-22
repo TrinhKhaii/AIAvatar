@@ -2,7 +2,7 @@ import argparse
 import os
 import random
 from datetime import datetime
-
+import numpy as np
 import torch
 from diffusers import StableDiffusionPipeline, UniPCMultistepScheduler
 from sd_embed.embedding_funcs import get_weighted_text_embeddings_sd15
@@ -32,66 +32,101 @@ def main() -> None:
     parser.add_argument("--prompt", default=DEFAULT_PROMPT)
     parser.add_argument("--negative-prompt", default=DEFAULT_NEGATIVE_PROMPT)
     parser.add_argument("--random-prompt-test", action="store_true")
-    parser.add_argument("--prompt-seed", type=int, default=0)
+    parser.add_argument("--prompt-seed", type=int, default=None)
     parser.add_argument("--lora", default=DEFAULT_LORA_PATH)
-    parser.add_argument("--lora-scale", type=float, default=0.5)
+    parser.add_argument("--lora-scale", type=float, default=0.8) 
+    
     parser.add_argument("--no-lora", action="store_true")
     parser.add_argument("--steps", type=int, default=40)
-    parser.add_argument("--guidance", type=float, default=5.0)
+    
+    parser.add_argument("--guidance", type=float, default=6.0) 
+    
     parser.add_argument("--width", type=int, default=512)
     parser.add_argument("--height", type=int, default=768)
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--seed", type=int, default=-1)
+    parser.add_argument("--num-images", type=int, default=5)
     parser.add_argument("--device", default=None)
     parser.add_argument("--outdir", default="output/diffusion_test")
+    parser.add_argument("--clip-skip", type=int, default=2)
     args = parser.parse_args()
 
+    # Setup
     device = _resolve_device(args.device)
     dtype = torch.float16 if device == "cuda" else torch.float32
-
     os.makedirs(args.outdir, exist_ok=True)
-    out_path = os.path.join(args.outdir, f"txt2img_{_timestamp()}_seed{args.seed}.png")
+    run_stamp = _timestamp()
 
-    pipe = StableDiffusionPipeline.from_single_file(
-        args.model,
-        torch_dtype=dtype,
-        use_safetensors=True,
-        safety_checker=None,
-    )
+    # Load Model
+    print(f"🔄 Loading model: {args.model}")
+    try:
+        pipe = StableDiffusionPipeline.from_single_file(
+            args.model,
+            torch_dtype=dtype,
+            use_safetensors=True,
+            safety_checker=None,
+            clip_skip=args.clip_skip
+        )
+    except Exception as e:
+        print(f"❌ Lỗi khi load model: {e}")
+        return
+
     pipe.scheduler = UniPCMultistepScheduler.from_config(pipe.scheduler.config)
     pipe.to(device)
 
+    # Load LoRA
     if not args.no_lora and args.lora:
+        print(f"✨ Loading LoRA: {args.lora} (Scale: {args.lora_scale})")
         pipe.load_lora_weights(args.lora)
         pipe.fuse_lora(lora_scale=args.lora_scale)
 
-    prompt_text = args.prompt
-    negative_text = args.negative_prompt
-    if args.random_prompt_test:
-        rng = random.Random(args.prompt_seed) if args.prompt_seed else random
-        data = make_random_hp_prompt_test(rng=rng)
-        prompt_text = data["positive"]
-        if args.negative_prompt == DEFAULT_NEGATIVE_PROMPT:
+    # Chuẩn bị Random Generator
+    rng = random.Random(args.prompt_seed) if args.prompt_seed is not None else random
+
+    # Loop tạo ảnh
+    for idx in range(args.num_images):
+        # --- FIX 3: Logic Seed ---
+        if args.seed == -1:
+            current_seed = np.random.randint(0, 2**32)
+        else:
+            current_seed = args.seed + idx
+            
+        generator = torch.Generator(device=device).manual_seed(int(current_seed))
+
+        # Tạo Prompt
+        if args.random_prompt_test:
+            data = make_random_hp_prompt_test(rng=rng)
+            prompt_text = data["positive"]
             negative_text = data["negative"]
-        print(data["metadata"])
-        print(prompt_text)
+            
+            # In ra thông tin để debug
+            print(f"\n[{idx+1}/{args.num_images}] Gender: {data['metadata']['gender']} ")
+            # print(f"Prompt: {prompt_text[:100]}...") 
+        else:
+            prompt_text = args.prompt
+            negative_text = args.negative_prompt
 
-    (prompt_embeds, prompt_neg_embeds) = get_weighted_text_embeddings_sd15(
-        pipe, prompt=prompt_text, neg_prompt=negative_text
-    )
-    generator = torch.Generator(device=device).manual_seed(args.seed)
-    image = pipe(
-        prompt_embeds=prompt_embeds,
-        negative_prompt_embeds=prompt_neg_embeds,
-        num_inference_steps=args.steps,
-        guidance_scale=args.guidance,
-        width=args.width,
-        height=args.height,
-        generator=generator,
-    ).images[0]
+        # Embeddings
+        (prompt_embeds, prompt_neg_embeds) = get_weighted_text_embeddings_sd15(
+            pipe, prompt=prompt_text, neg_prompt=negative_text
+        )
 
-    image.save(out_path)
-    print(out_path)
+        # Generate
+        print(f"🎨 Generating seed {current_seed}...")
+        image = pipe(
+            prompt_embeds=prompt_embeds,
+            negative_prompt_embeds=prompt_neg_embeds,
+            num_inference_steps=args.steps,
+            guidance_scale=args.guidance,
+            width=args.width,
+            height=args.height,
+            generator=generator,
+        ).images[0]
 
+        # Save
+        out_filename = f"hp_{run_stamp}_{data['metadata']['gender']}_{idx:02d}.png" if args.random_prompt_test else f"img_{idx}.png"
+        out_path = os.path.join(args.outdir, out_filename)
+        image.save(out_path)
+        print(f"✅ Saved: {out_path}")
 
 if __name__ == "__main__":
     main()
