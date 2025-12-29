@@ -4,15 +4,15 @@ MEDIUM_TAGS = "photograph, (photorealistic:1.4)"
 QUALITY_TAGS = "(portrait:1.1), head and shoulders shot, best quality, masterpiece, ultra high res, 8k uhd, film grain"
 
 GENDER_TYPES = [
-    {
-        "type": "female",
-        "subject": "1girl, female student, witch, long hair",
-        "clothing_base": "white shirt, tie", 
-        "negative_add": "cleavage, crop top, sexy, makeup",
-    },
+    # {
+    #     "type": "female",
+    #     "subject": "1girl, female student, witch, long hair",
+    #     "clothing_base": "white shirt, tie", 
+    #     "negative_add": "cleavage, crop top, sexy, makeup",
+    # },
     {
         "type": "male",
-        "subject": "1boy, male student, wizard, short hair",
+        "subject": "man ,1boy, male student, wizard, short hair",
         "clothing_base": "white shirt, tie",
         "extra_traits": "(rough skin:0.8), stubble, detailed skin texture",
         "negative_add": "feminine features",

@@ -10,11 +10,16 @@ from sd_embed.embedding_funcs import get_weighted_text_embeddings_sd15
 from hp_prompting_test import make_random_hp_prompt as make_random_hp_prompt_test
 
 DEFAULT_MODEL_PATH = "models/checkpoint/majicmixRealistic_v7.safetensors"
-DEFAULT_LORA_PATH = "models/lora/HP Harry Potter Apparel_v1.0_Hp_v1.0.safetensors"
+# DEFAULT_LORA_PATH = "models/lora/HP Harry Potter Apparel_v1.0_Hp_v1.0.safetensors"
+DEFAULT_LORA_PATH = "models/lora/pytorch_lora_weights_300_steps.safetensors"
 
-DEFAULT_PROMPT = "(best quality, masterpiece, ultra high res:1.2), (photorealistic:1.4), raw photo, 1girl, solo, looking at viewer, wearing hogwarts gryffindor school uniform, black robe with red lining, red and gold striped tie, white shirt, standing in hogwarts library, ancient bookshelves, magic books, (cinematic lighting:1.2), warm lights, depth of field, bokeh, detailed skin, 8k, fujifilm xt3"
-DEFAULT_NEGATIVE_PROMPT = "(worst quality:2), (low quality:2), (normal quality:2), (extra fingers), (missing fingers), lowres, paintings, sketches, (monochrome), (grayscale), skin spots, acnes, skin blemishes, (bad anatomy, bad hands, missing fingers, extra digit, fewer digits:1.4), watermark, username, blurry, (3d, cartoon, anime, flat:1.2), plastic skin, man, boy, male, beard, muscular"
+# girl 
+# DEFAULT_PROMPT = "(best quality, masterpiece, photorealistic:1.2), 8k, uhd, highres,gryffindor_uniform, 1girl, female student,beautiful detailed face, beautiful eyes, wavy hair,wearing black robe with scarlet lining, striped tie,standing in hogwarts courtyard, holding old book,soft natural sunlight, cinematic lighting, depth of field, bokeh, lens flare, looking at viewer, warm smile,<lora:pytorch_lora_weights:0.8>"
+# DEFAULT_NEGATIVE_PROMPT = "(nsfw:1.3), (low quality, worst quality:1.4), bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, jpeg artifacts, signature, watermark, username, blurry, artist name, mutation, deformed, ugly, bad proportions"
 
+# boy 
+DEFAULT_PROMPT = "(best quality, masterpiece, realistic:1.2), 8k, intricate details,gryffindor_uniform, 1boy, male student,short messy hair, serious expression, focused,holding magic wand, casting spell, glowing magical particles, sparks,hogwarts library background, bookshelves, dim lighting, mysterious atmosphere, volumetric fog, upper body,<lora:pytorch_lora_weights:0.8>"
+DEFAULT_NEGATIVE_PROMPT = "(nsfw:1.3), (low quality, worst quality:1.4), bad anatomy, bad hands, extra fingers, missing fingers, floating limbs, disconnected limbs, mutation, ugly, disgusting, blurry, amputation, 3d, cartoon, anime, sketch"
 
 def _resolve_device(device: str | None) -> str:
     if device:
@@ -93,17 +98,17 @@ def main() -> None:
         generator = torch.Generator(device=device).manual_seed(int(current_seed))
 
         # Tạo Prompt
-        if args.random_prompt_test:
-            data = make_random_hp_prompt_test(rng=rng)
-            prompt_text = data["positive"]
-            negative_text = data["negative"]
+        # if args.random_prompt_test:
+        #     data = make_random_hp_prompt_test(rng=rng)
+        #     prompt_text = data["positive"]
+        #     negative_text = data["negative"]
             
-            # In ra thông tin để debug
-            print(f"\n[{idx+1}/{args.num_images}] Gender: {data['metadata']['gender']} ")
-            # print(f"Prompt: {prompt_text[:100]}...") 
-        else:
-            prompt_text = args.prompt
-            negative_text = args.negative_prompt
+        #     # In ra thông tin để debug
+        #     print(f"\n[{idx+1}/{args.num_images}] Gender: {data['metadata']['gender']} ")
+        #     # print(f"Prompt: {prompt_text[:100]}...") 
+        # else:
+        prompt_text = args.prompt
+        negative_text = args.negative_prompt
 
         # Embeddings
         (prompt_embeds, prompt_neg_embeds) = get_weighted_text_embeddings_sd15(
@@ -123,10 +128,11 @@ def main() -> None:
         ).images[0]
 
         # Save
-        out_filename = f"hp_{run_stamp}_{data['metadata']['gender']}_{idx:02d}.png" if args.random_prompt_test else f"img_{idx}.png"
+        out_filename = f"hp_{run_stamp}_{idx:02d}.png" if args.random_prompt_test else f"300_steps_boy_img_{idx}.png"
         out_path = os.path.join(args.outdir, out_filename)
         image.save(out_path)
-        print(f"✅ Saved: {out_path}")
+        print(f"Saved: {out_path}")
+        print(f"Prompt: {prompt_text}")
 
 if __name__ == "__main__":
     main()
