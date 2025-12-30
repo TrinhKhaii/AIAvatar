@@ -15,7 +15,6 @@ from hp_prompting import HP_NEGATIVE_PROMPT, make_random_hp_prompt
 BACKUP_FILE = "backup_vectors.json"
 DB_PATH = "storage/harry_potter_db"
 MODEL_PATH = "models/checkpoint/majicmixRealistic_v7.safetensors"
-LORA_FACE_PATH  = "models/lora/asianGirlsFace_v1.safetensors"
 LORA_HP_PATH  = "models/lora/HP Harry Potter Apparel_v1.0_Hp_v1.0.safetensors"
 QDRANT_HOST = "localhost" 
 QDRANT_PORT = 6333
@@ -29,7 +28,6 @@ def ensure_dir(path):
 
 
 def append_local_backup(point: PointStruct):
-    """Persist each vector+payload to a JSONL file so it can be restored if Qdrant is wiped."""
     data = {
         "id": point.id,
         "vector": point.vector,
